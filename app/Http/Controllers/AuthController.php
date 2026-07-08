@@ -6,22 +6,49 @@ use App\Http\Requests\FormRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index()
-    {
-        $users=User::all();
-        return response()->json($users);
-    }
+  public function register(Request $request)
+  {
+    $validate=Validator::make($request->all(),[
+        'name'=>'required|string|max:255',
+        'email'=>'required|string|email|max:255|unique:users',
+        'password'=>'required|string|min:8',
+        'confirm_password'=>'required|same:password',
+    ]);
+
+    if($validate->fails())
+        {
+            return response()->json([
+                'status'=>false,
+                'message'=>$validate->errors()
+            ]);
+        }
+
+        $user=User::create([
+
+            'name'=>$request->name,
+            'email'=>$request->email,
+            'password'=>Hash::make($request->password),
+        ]);
+
+        $token=$user->createToken('auth_token')->plainTextToken;
+        return response()->json([
+            'status'=>true,
+            'message'=>'User registered successfully',
+            'token'=>$token
+        ]);
+  }
 
     public function loggedUser()
     {
-        $user = Auth::user();
-        return response()->json($user);
+
     }
 
     public function create()
@@ -32,24 +59,40 @@ class AuthController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function login(FormRequest $request)
+    public function login(Request $request)
     {
-        try{
-            $credentials = $request->only('email', 'password');
-            if (!Auth::attempt($credentials)) {
-                return response()->json(['error' => 'Unauthorized']);
+        $validate=Validator::make($request->all(),[
+            'email'=>'required|string|email|max:255',
+            'password'=>'required|string|min:8',
+        ]);
+
+        if($validate->fails())
+            {
+                return response()->json([
+                    'status'=>false,
+                    'message'=>$validate->errors()
+                ]);
             }
-            $user = Auth::user();
-            $token = $user->createToken('Personal Access Token')->accessToken;
-            return response()->json([
-                'token' => $token,
-                'status'=>'success',
-                'message'=>'Login successful',
-                ], 200);
-        }
-        catch (\Exception $e) {
-            return response()->json(['error' => 'Something went wrong.']);
-        }
+            $result=[];
+            $user=User::where('email',$request->email)->first();
+
+            if(!$user || !Hash::check($request->password,$user->password))
+                {
+                    return response()->json([
+                        'status'=>false,
+                        'message'=>'Invalid credentials'
+                    ]);
+                }
+                $result['user']=$user;
+
+                $result['token']=$user->createToken('auth_tokern')->accessToken;
+
+                return response()->json([
+                    'status'=>true,
+                    'message'=>'User logged in successfully',
+                    'result'=>$result,
+
+                ]);
 
 
     }
